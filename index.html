@@ -3,43 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>音声ライフログ・プロトタイプ</title>
+  <title>音声録音→文字起こしAPI テスト</title>
   <style>
-    :root {
-      --bg: #f4f6f8;
-      --card: #ffffff;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --primary: #2563eb;
-      --danger: #dc2626;
-      --border: #e5e7eb;
-    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      margin: 0;
-      padding: 24px 16px;
-      line-height: 1.6;
-    }
-    .container {
       max-width: 720px;
-      margin: 0 auto;
+      margin: 24px auto;
+      padding: 0 16px;
+      line-height: 1.6;
+      background: #f4f6f8;
+      color: #1f2937;
     }
-    h1 { font-size: 1.4rem; margin-bottom: 16px; }
     .card {
-      background: var(--card);
-      border: 1px solid var(--border);
+      background: #fff;
+      border: 1px solid #e5e7eb;
       border-radius: 12px;
       padding: 20px;
-      margin-bottom: 20px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
-    }
-    .controls {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      flex-wrap: wrap;
+      margin-bottom: 16px;
     }
     button {
       border: none;
@@ -48,268 +28,136 @@
       font-size: 0.95rem;
       font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.15s;
+      margin-right: 8px;
     }
-    button:hover { opacity: 0.9; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    #recordBtn { background: var(--primary); color: #fff; }
-    #recordBtn.recording { background: var(--danger); }
-    #summarizeBtn { background: #10b981; color: #fff; }
-    #clearBtn { background: #e5e7eb; color: var(--text); margin-left: auto; }
-    .status { font-size: 0.9rem; color: var(--muted); }
-    .interim {
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #f9fafb;
-      border-left: 3px solid var(--primary);
-      border-radius: 4px;
-      min-height: 24px;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
-    ul.log-list {
-      list-style: none;
-      padding: 0;
-      margin: 12px 0 0;
-    }
-    ul.log-list li {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      gap: 12px;
-    }
-    ul.log-list li:last-child { border-bottom: none; }
-    .time {
-      font-family: monospace;
-      color: var(--muted);
-      font-size: 0.85rem;
-      white-space: nowrap;
-      padding-top: 2px;
-    }
-    pre.journal {
-      white-space: pre-wrap;
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px;
-      font-family: inherit;
-      font-size: 0.95rem;
-      margin: 12px 0 0;
-    }
-    .manual-add {
-      display: flex;
-      gap: 8px;
-      margin-top: 14px;
-    }
-    .manual-add input {
-      flex: 1;
-      padding: 8px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.95rem;
-    }
+    #startBtn { background: #2563eb; color: #fff; }
+    #stopBtn { background: #dc2626; color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { margin-top: 10px; color: #6b7280; font-size: 0.9rem; }
+    audio { width: 100%; margin-top: 12px; }
+    ul { padding-left: 18px; }
+    li { margin-bottom: 8px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>音声ライフログ &amp; 要約ジャーナル</h1>
+  <h1>音声録音 → 文字起こしAPI（プロトタイプ）</h1>
 
-    <!-- 録音コントロール -->
-    <div class="card">
-      <div class="controls">
-        <button id="recordBtn">マイクで録音開始</button>
-        <span id="status" class="status">待機中</span>
-      </div>
-      <div id="interim" class="interim">ここに話している途中の文字が表示されます…</div>
-      <div class="manual-add">
-        <input id="manualInput" type="text" placeholder="マイクが使えない場合はここからテキスト追加" />
-        <button id="addBtn" style="background:#374151;color:#fff;padding:8px 14px;">追加</button>
-      </div>
-    </div>
+  <div class="card">
+    <button id="startBtn">録音開始</button>
+    <button id="stopBtn" disabled>録音停止して送信</button>
+    <div id="status" class="status">待機中</div>
+    <audio id="previewAudio" controls></audio>
+  </div>
 
-    <!-- 今日の生ログ -->
-    <div class="card">
-      <div class="controls">
-        <h2 style="font-size:1.1rem;margin:0;">今日の出来事ログ（<span id="todayDate"></span>）</h2>
-        <button id="clearBtn" style="padding:6px 12px;font-size:0.85rem;">ログをクリア</button>
-      </div>
-      <ul id="logList" class="log-list"></ul>
-    </div>
-
-    <!-- 1日の要約ジャーナル -->
-    <div class="card">
-      <div class="controls">
-        <h2 style="font-size:1.1rem;margin:0;">1日の要約ジャーナル</h2>
-        <button id="summarizeBtn">今日の内容を要約する</button>
-      </div>
-      <pre id="journalOutput" class="journal">「今日の内容を要約する」を押すと、ここにジャーナルが生成されます。</pre>
-    </div>
+  <div class="card">
+    <h2 style="font-size:1.1rem;margin-top:0;">文字起こし結果ログ</h2>
+    <ul id="resultList"></ul>
   </div>
 
   <script>
-    const today = new Date().toISOString().slice(0, 10);
-    const STORAGE_KEY = `lifelog_${today}`;
-    const JOURNAL_KEY = `journal_${today}`;
-
-    document.getElementById("todayDate").textContent = today;
-
-    const recordBtn = document.getElementById("recordBtn");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
     const statusEl = document.getElementById("status");
-    const interimEl = document.getElementById("interim");
-    const logListEl = document.getElementById("logList");
-    const summarizeBtn = document.getElementById("summarizeBtn");
-    const journalOutputEl = document.getElementById("journalOutput");
-    const clearBtn = document.getElementById("clearBtn");
-    const manualInput = document.getElementById("manualInput");
-    const addBtn = document.getElementById("addBtn");
+    const previewAudio = document.getElementById("previewAudio");
+    const resultList = document.getElementById("resultList");
 
-    let logs = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    const savedJournal = localStorage.getItem(JOURNAL_KEY);
-    if (savedJournal) journalOutputEl.textContent = savedJournal;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let activeStream = null;
 
-    function renderLogs() {
-      logListEl.innerHTML = "";
-      if (logs.length === 0) {
-        logListEl.innerHTML = '<li style="color:#6b7280;">まだ記録がありません。</li>';
-        return;
-      }
-      logs.forEach((entry) => {
-        const li = document.createElement("li");
-        const timeSpan = document.createElement("span");
-        timeSpan.className = "time";
-        timeSpan.textContent = entry.time;
-        const textSpan = document.createElement("span");
-        textSpan.textContent = entry.text;
-        li.appendChild(timeSpan);
-        li.appendChild(textSpan);
-        logListEl.appendChild(li);
+    function pickSupportedMimeType() {
+      const candidates = [
+        "audio/mp4",
+        "audio/aac",
+        "audio/webm;codecs=opus",
+        "audio/webm"
+      ];
+      if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return "";
+      return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    }
+
+    async function sendAudioToBackend(blob) {
+      statusEl.textContent = "文字起こしAPIへ送信中…";
+      const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("aac") ? "aac" : "webm";
+      const formData = new FormData();
+      formData.append("audio", blob, `recording.${ext}`);
+
+      // ※ご自身のバックエンドAPIエンドポイントに置き換えてください
+      const res = await fetch("/api/transcribe", {
+        method: "POST",
+        body: formData
       });
-    }
 
-    function addLog(text) {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      const now = new Date();
-      const time = now.toTimeString().slice(0, 5); // HH:MM
-      logs.push({ time, text: trimmed });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
-      renderLogs();
-    }
-
-    // 手動入力（テスト用）
-    addBtn.addEventListener("click", () => {
-      addLog(manualInput.value);
-      manualInput.value = "";
-    });
-
-    // ログクリア
-    clearBtn.addEventListener("click", () => {
-      if (!confirm("今日のログをすべて削除しますか？")) return;
-      logs = [];
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(JOURNAL_KEY);
-      journalOutputEl.textContent = "「今日の内容を要約する」を押すと、ここにジャーナルが生成されます。";
-      renderLogs();
-    });
-
-    // Web Speech API による音声認識
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recognition = null;
-    let isRecording = false;
-
-    if (SpeechRecognition) {
-      recognition = new SpeechRecognition();
-      recognition.lang = "ja-JP";
-      recognition.interimResults = true;
-      recognition.continuous = true;
-
-      recognition.onstart = () => {
-        isRecording = true;
-        recordBtn.textContent = "録音停止";
-        recordBtn.classList.add("recording");
-        statusEl.textContent = "聞き取り中… マイクに向かって話してください";
-      };
-
-      recognition.onresult = (event) => {
-        let interimText = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            addLog(transcript);
-          } else {
-            interimText += transcript;
-          }
-        }
-        interimEl.textContent = interimText || "…";
-      };
-
-      recognition.onerror = (event) => {
-        statusEl.textContent = `エラー: ${event.error}`;
-      };
-
-      recognition.onend = () => {
-        isRecording = false;
-        recordBtn.textContent = "マイクで録音開始";
-        recordBtn.classList.remove("recording");
-        statusEl.textContent = "待機中";
-        interimEl.textContent = "ここに話している途中の文字が表示されます…";
-      };
-
-      recordBtn.addEventListener("click", () => {
-        if (isRecording) {
-          recognition.stop();
-        } else {
-          recognition.start();
-        }
-      });
-    } else {
-      recordBtn.disabled = true;
-      statusEl.textContent = "このブラウザは Web Speech API に未対応です（Chrome / Edge / Safari 推奨）。";
-    }
-
-    // 要約ジャーナル生成（プロトタイプ版）
-    // ※本番ではこの関数の中身を LLM API 呼び出しに差し替えます
-    async function generateJournalSummary(date, entries) {
-      const formattedLogs = entries.map((e) => `- [${e.time}] ${e.text}`).join("\n");
-
-      // --- ここに LLM API（Gemini API など）を接続する例 ---
-      // const prompt = `以下は${date}の音声メモです。出来事・気持ち・明日に活かせる点を整理して日記形式に要約してください。\n\n${formattedLogs}`;
-      // const response = await fetch("/api/summarize", { ... });
-      // return data.summary;
-
-      // プロトタイプ用の簡易要約
-      const firstTime = entries[0].time;
-      const lastTime = entries[entries.length - 1].time;
-      return [
-        `【${date} のジャーナル】`,
-        `記録件数: ${entries.length}件（${firstTime} 〜 ${lastTime}）`,
-        ``,
-        `■ 今日の出来事まとめ（プロトタイプ表示）`,
-        formattedLogs,
-        ``,
-        `■ 振り返りメモ`,
-        `※ここに LLM API を接続すると、話し言葉を整えた自然な要約と「今日の気分」「明日のタスク」が自動生成されます。`
-      ].join("\n");
-    }
-
-    summarizeBtn.addEventListener("click", async () => {
-      if (logs.length === 0) {
-        alert("要約するログがまだありません。");
-        return;
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`APIエラー (${res.status}): ${errText}`);
       }
-      summarizeBtn.disabled = true;
-      summarizeBtn.textContent = "要約中…";
+
+      const data = await res.json();
+      return data.text || "";
+    }
+
+    function appendResult(text) {
+      const now = new Date().toTimeString().slice(0, 5);
+      const li = document.createElement("li");
+      li.textContent = `[${now}] ${text}`;
+      resultList.prepend(li);
+    }
+
+    startBtn.addEventListener("click", async () => {
       try {
-        const journal = await generateJournalSummary(today, logs);
-        journalOutputEl.textContent = journal;
-        localStorage.setItem(JOURNAL_KEY, journal);
-      } finally {
-        summarizeBtn.disabled = false;
-        summarizeBtn.textContent = "今日の内容を要約する";
+        activeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+
+        const mimeType = pickSupportedMimeType();
+        mediaRecorder = mimeType
+          ? new MediaRecorder(activeStream, { mimeType })
+          : new MediaRecorder(activeStream);
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) {
+            audioChunks.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstop = async () => {
+          // マイクのインジケータを確実に消すためストリームを停止
+          if (activeStream) {
+            activeStream.getTracks().forEach((track) => track.stop());
+            activeStream = null;
+          }
+
+          const finalType = mediaRecorder.mimeType || mimeType || "audio/mp4";
+          const audioBlob = new Blob(audioChunks, { type: finalType });
+          previewAudio.src = URL.createObjectURL(audioBlob);
+
+          try {
+            const transcript = await sendAudioToBackend(audioBlob);
+            appendResult(transcript || "(文字起こし結果が空でした)");
+            statusEl.textContent = "完了！待機中";
+          } catch (err) {
+            console.error(err);
+            statusEl.textContent = `送信・文字起こしに失敗しました: ${err.message}`;
+          }
+        };
+
+        mediaRecorder.start();
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        statusEl.textContent = "録音中… 話し終わったら「録音停止して送信」を押してください";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = `マイクを起動できませんでした: ${err.message}`;
       }
     });
 
-    renderLogs();
+    stopBtn.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    });
   </script>
 </body>
 </html>
